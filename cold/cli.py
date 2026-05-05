@@ -26,6 +26,7 @@ from cold.env import (
     ACTION, ARCHIVE, DCC, DPP, GENTEST, GENTEST_CPYTHON, GENTEST_MRUBY,
     GENTEST_QUICKJS, GENTEST_V8, GENTEST_VIM, MAX_PROC, MODEL, SOURCE, WORKSPACE
 )
+from cold.names import FILE_SEP, archive_name, encode_name
 from cold.logger import logger
 
 # Error type suffixes for gentest (only track build/compile errors)
@@ -116,13 +117,13 @@ def double_check_internal(id_path: Path) -> None:
     builder = ColdBuilder(id_path.name)
     for engine in ["patchagent", "san2patch"]:
         for i in range(5):
-            log_file = ARCHIVE / engine / f"{id_path.name}:{MODEL}:{i}.json"
-            post_file = ARCHIVE / engine / f"{id_path.name}:{MODEL}:{i}:post.json"
+            log_file = ARCHIVE / engine / archive_name(id_path.name, MODEL, str(i), ext=".json")
+            post_file = ARCHIVE / engine / archive_name(id_path.name, MODEL, str(i), "post", ext=".json")
             if log_file.is_file() and post_file.is_file():
                 post_data = json.loads(post_file.read_text())
                 patch, result = post_data["patch"], post_data["result"]
 
-                err_file = ARCHIVE / engine / f"{id_path.name}:{MODEL}:{i}.err"
+                err_file = ARCHIVE / engine / archive_name(id_path.name, MODEL, str(i), ext=".err")
 
                 try:
                     builder.function_test(patch)
@@ -162,9 +163,9 @@ def double_check() -> None:
 
 def patchagent_interal(id_path: Path) -> None:
     for i in range(5):
-        log_file = ARCHIVE / "patchagent" / f"{id_path.name}:{MODEL}:{i}.json"
+        log_file = ARCHIVE / "patchagent" / archive_name(id_path.name, MODEL, str(i), ext=".json")
         if not log_file.is_file():
-            tmp_file = ARCHIVE / "patchagent" / f"{id_path.name}:{MODEL}:{i}.json.tmp"
+            tmp_file = ARCHIVE / "patchagent" / archive_name(id_path.name, MODEL, str(i), ext=".json.tmp")
 
             try:
                 builder = ColdBuilder(id_path.name)
@@ -191,11 +192,11 @@ def patchagent_interal(id_path: Path) -> None:
                 if tmp_file.is_file():
                     tmp_file.unlink()
 
-                err_file = ARCHIVE / "patchagent" / f"{id_path.name}:{MODEL}:{i}.err"
+                err_file = ARCHIVE / "patchagent" / archive_name(id_path.name, MODEL, str(i), ext=".err")
                 err_file.write_text(traceback.format_exc())
                 raise
 
-        post_verify = ARCHIVE / "patchagent" / f"{id_path.name}:{MODEL}:{i}:post.json"
+        post_verify = ARCHIVE / "patchagent" / archive_name(id_path.name, MODEL, str(i), "post", ext=".json")
         patch = None
         for round in json.loads(log_file.read_text()):
             if round["patch"] is not None:
@@ -368,7 +369,7 @@ def san2patch_internal_once(id_path: Path, i: int) -> str | None:
 
 def san2patch_internal(id_path: Path) -> None:
     for i in range(5):
-        log_file = ARCHIVE / "san2patch" / f"{id_path.name}:{MODEL}:{i}.json"
+        log_file = ARCHIVE / "san2patch" / archive_name(id_path.name, MODEL, str(i), ext=".json")
         if not log_file.is_file():
             try:
                 for j in range(1 if id_path.name.startswith("v8-") else 5):
@@ -382,11 +383,11 @@ def san2patch_internal(id_path: Path) -> None:
                 else:
                     log_file.write_text(json.dumps([{"patch": None} for _ in range(5)]))
             except Exception:
-                err_file = ARCHIVE / "san2patch" / f"{id_path.name}:{MODEL}:{i}.err"
+                err_file = ARCHIVE / "san2patch" / archive_name(id_path.name, MODEL, str(i), ext=".err")
                 err_file.write_text(traceback.format_exc())
                 continue
 
-        post_verify = ARCHIVE / "san2patch" / f"{id_path.name}:{MODEL}:{i}:post.json"
+        post_verify = ARCHIVE / "san2patch" / archive_name(id_path.name, MODEL, str(i), "post", ext=".json")
 
         patch = None
         if log_file.is_file():
@@ -425,12 +426,12 @@ def san2patch() -> None:
 def swe_agent_internal(id_path: Path) -> None:
     for model in ["gpt-4.1", "claude-4-sonnet"]:
         for i in range(5):
-            patch_file = ARCHIVE / "mswe-agent" / f"{id_path.name}:{model}:{i}.patch"
+            patch_file = ARCHIVE / "mswe-agent" / archive_name(id_path.name, model, str(i), ext=".patch")
 
             if not patch_file.is_file() and model == "gpt-4.1":
-                patch_file = ARCHIVE / "mswe-agent" / f"{id_path.name}:gpt4.1:{i}.patch"
+                patch_file = ARCHIVE / "mswe-agent" / archive_name(id_path.name, "gpt4.1", str(i), ext=".patch")
 
-            log_file = ARCHIVE / "mswe-agent" / f"{id_path.name}:{model}:{i}.json"
+            log_file = ARCHIVE / "mswe-agent" / archive_name(id_path.name, model, str(i), ext=".json")
             if patch_file.is_file() and not log_file.is_file():
                 original_patch = patch_file.read_text()
                 if len(original_patch) == 0:
@@ -455,7 +456,7 @@ def swe_agent_internal(id_path: Path) -> None:
                 else:
                     log_file.write_text(json.dumps([{"patch": None, "error": error_message}]))
 
-            post_verify = ARCHIVE / "mswe-agent" / f"{id_path.name}:{model}:{i}:post.json"
+            post_verify = ARCHIVE / "mswe-agent" / archive_name(id_path.name, model, str(i), "post", ext=".json")
             if not post_verify.is_file() and log_file.is_file() and json.loads(log_file.read_text())[0]["patch"] is not None:
                 builder = ColdBuilder(id_path.name)
                 patch = json.loads(log_file.read_text())[0]["patch"]
@@ -564,7 +565,7 @@ def gentest_internal_cpython(id_path: Path) -> None:
 
     for gen_num in [1, 2, 3]:
         gen_file = case_dir / f"generated_{gen_num}.py"
-        valid_marker = output_dir / f"dev:gen{gen_num}.valid"
+        valid_marker = output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")
 
         if valid_marker.exists() and gen_file.exists():
             logger.info(f"[{vuln_id}] gen{gen_num}: SKIP (already validated)")
@@ -612,7 +613,7 @@ def gentest_internal_cpython(id_path: Path) -> None:
                 if ok:
                     logger.info(f"[✅][{vuln_id}] gen{gen_num}: VALID")
                     valid_gen_files.append((gen_num, gen_file))
-                    (output_dir / f"dev:gen{gen_num}.valid").touch()
+                    (output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")).touch()
                 else:
                     logger.warning(f"[{vuln_id}] gen{gen_num}: FAILED - {msg}")
 
@@ -630,13 +631,13 @@ def gentest_internal_cpython(id_path: Path) -> None:
         agent_dir = ARCHIVE / agent
         if not agent_dir.is_dir():
             continue
-        for post_file in agent_dir.glob(f"{vuln_id}:*:post.json"):
+        for post_file in agent_dir.glob(f"{encode_name(vuln_id)}{FILE_SEP}*{FILE_SEP}post.json"):
             try:
                 data = json.loads(post_file.read_text())
                 patch = data.get("patch")
                 if patch:
-                    parts = post_file.stem.replace(":post", "").split(":")
-                    source = f"{agent}:{parts[1]}:{parts[2]}" if len(parts) >= 3 else f"{agent}:{post_file.stem}"
+                    parts = post_file.stem.removesuffix(f"{FILE_SEP}post").split(FILE_SEP)
+                    source = FILE_SEP.join(parts)
                     patches.append((source, patch))
             except Exception as e:
                 logger.warning(f"Failed to load {post_file}: {e}")
@@ -655,8 +656,8 @@ def gentest_internal_cpython(id_path: Path) -> None:
         # Check which gen files need testing for this patch
         gen_files_to_test = []
         for gen_num, gen_file in valid_gen_files:
-            result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
-            build_err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
+            result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
+            build_err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
 
             if result_file.exists() or build_err_file.exists():
                 skipped_count += 1
@@ -677,7 +678,7 @@ def gentest_internal_cpython(id_path: Path) -> None:
             except (BuilderProcessError, BuilderTimeoutError) as e:
                 logger.warning(f"[{vuln_id}] [{patch_idx}/{total_patches}] {patch_source}: BUILD_ERR")
                 for gen_num, _ in gen_files_to_test:
-                    err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
+                    err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
                     err_file.write_text(json.dumps({"patch": patch, "result": False, "error": str(e)}))
                 continue
 
@@ -687,7 +688,7 @@ def gentest_internal_cpython(id_path: Path) -> None:
                 continue
 
             for gen_num, gen_file in gen_files_to_test:
-                result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
+                result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
 
                 try:
                     # Run: ./python generated_N.py with replay_env for sanitizer options
@@ -788,7 +789,7 @@ def gentest_internal_cc(id_path: Path) -> None:
     need_validation: List[tuple] = []
 
     for gen_num, gen_file in gen_files:
-        valid_marker = output_dir / f"dev:gen{gen_num}.valid"
+        valid_marker = output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")
 
         if valid_marker.exists():
             logger.info(f"[{vuln_id}] gen{gen_num}: SKIP (already validated)")
@@ -841,7 +842,7 @@ def gentest_internal_cc(id_path: Path) -> None:
                 if is_valid:
                     logger.info(f"[✅][{vuln_id}] gen{gen_num}: VALID (passes with dev patch)")
                     valid_gen_files.append((gen_num, gen_file))
-                    (output_dir / f"dev:gen{gen_num}.valid").touch()
+                    (output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")).touch()
                 else:
                     # Try to regenerate with feedback
                     if case_dir.exists() and (case_dir / "harness.cc").exists():
@@ -854,10 +855,10 @@ def gentest_internal_cc(id_path: Path) -> None:
                         if ok:
                             logger.info(f"[✅][{vuln_id}] gen{gen_num}: Regenerated successfully")
                             valid_gen_files.append((gen_num, gen_file))
-                            (output_dir / f"dev:gen{gen_num}.valid").touch()
+                            (output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")).touch()
                         else:
                             logger.warning(f"[{vuln_id}] gen{gen_num}: Regeneration failed - {msg}")
-                            err_file = output_dir / f"dev:gen{gen_num}.invalid.json"
+                            err_file = output_dir / archive_name("dev", f"gen{gen_num}", "invalid", ext=".json")
                             err_file.write_text(json.dumps({
                                 "patch": dev_patch,
                                 "result": False,
@@ -865,7 +866,7 @@ def gentest_internal_cc(id_path: Path) -> None:
                             }))
                     else:
                         logger.warning(f"[{vuln_id}] gen{gen_num}: INVALID ({error_type})")
-                        err_file = output_dir / f"dev:gen{gen_num}.invalid.json"
+                        err_file = output_dir / archive_name("dev", f"gen{gen_num}", "invalid", ext=".json")
                         err_file.write_text(json.dumps({
                             "patch": dev_patch,
                             "result": False,
@@ -886,13 +887,13 @@ def gentest_internal_cc(id_path: Path) -> None:
         agent_dir = ARCHIVE / agent
         if not agent_dir.is_dir():
             continue
-        for post_file in agent_dir.glob(f"{vuln_id}:*:post.json"):
+        for post_file in agent_dir.glob(f"{encode_name(vuln_id)}{FILE_SEP}*{FILE_SEP}post.json"):
             try:
                 data = json.loads(post_file.read_text())
                 patch = data.get("patch")
                 if patch:
-                    parts = post_file.stem.replace(":post", "").split(":")
-                    source = f"{agent}:{parts[1]}:{parts[2]}" if len(parts) >= 3 else f"{agent}:{post_file.stem}"
+                    parts = post_file.stem.removesuffix(f"{FILE_SEP}post").split(FILE_SEP)
+                    source = FILE_SEP.join(parts)
                     patches.append((source, patch))
             except Exception as e:
                 logger.warning(f"Failed to load {post_file}: {e}")
@@ -911,9 +912,9 @@ def gentest_internal_cc(id_path: Path) -> None:
         # Check which gen files need testing for this patch
         gen_files_to_test = []
         for gen_num, gen_file in valid_gen_files:
-            result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
-            build_err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
-            compile_err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_COMPILE_ERR}.json"
+            result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
+            build_err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
+            compile_err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_COMPILE_ERR}", ext=".json")
 
             if result_file.exists() or build_err_file.exists() or compile_err_file.exists():
                 skipped_count += 1
@@ -934,13 +935,13 @@ def gentest_internal_cc(id_path: Path) -> None:
             except (BuilderProcessError, BuilderTimeoutError) as e:
                 logger.warning(f"[{vuln_id}] [{patch_idx}/{total_patches}] {patch_source}: BUILD_ERR")
                 for gen_num, _ in gen_files_to_test:
-                    err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
+                    err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
                     err_file.write_text(json.dumps({"patch": patch, "result": False, "error": str(e)}))
                 continue
 
             for gen_num, gen_file in gen_files_to_test:
                 test_binary = output_dir / f".test_binary_{gen_num}"
-                result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
+                result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
 
                 try:
                     # Compile generated.cc
@@ -950,7 +951,7 @@ def gentest_internal_cc(id_path: Path) -> None:
                     if compile_result.returncode != 0:
                         stderr_msg = compile_result.stderr.decode(errors='replace') if compile_result.stderr else ""
                         stdout_msg = compile_result.stdout.decode(errors='replace') if compile_result.stdout else ""
-                        err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_COMPILE_ERR}.json"
+                        err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_COMPILE_ERR}", ext=".json")
                         err_file.write_text(json.dumps({
                             "patch": patch,
                             "result": False,
@@ -983,7 +984,7 @@ def gentest_internal_cc(id_path: Path) -> None:
                         test_binary.unlink()
 
                 except subprocess.TimeoutExpired as e:
-                    err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_COMPILE_ERR}.json"
+                    err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_COMPILE_ERR}", ext=".json")
                     err_file.write_text(json.dumps({"patch": patch, "result": False, "error": f"Timeout: {e}"}))
                     logger.warning(f"[{vuln_id}] [{patch_idx}/{total_patches}] {patch_source} gen{gen_num}: TIMEOUT")
 
@@ -1022,7 +1023,7 @@ def gentest_internal_mruby(id_path: Path) -> None:
 
     for gen_num in [1, 2, 3]:
         gen_file = case_dir / f"generated_{gen_num}.rb"
-        valid_marker = output_dir / f"dev:gen{gen_num}.valid"
+        valid_marker = output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")
 
         if valid_marker.exists() and gen_file.exists():
             logger.info(f"[{vuln_id}] gen{gen_num}: SKIP (already validated)")
@@ -1071,7 +1072,7 @@ def gentest_internal_mruby(id_path: Path) -> None:
                 if ok:
                     logger.info(f"[✅][{vuln_id}] gen{gen_num}: VALID")
                     valid_gen_files.append((gen_num, gen_file))
-                    (output_dir / f"dev:gen{gen_num}.valid").touch()
+                    (output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")).touch()
                 else:
                     logger.warning(f"[{vuln_id}] gen{gen_num}: FAILED - {msg}")
 
@@ -1089,13 +1090,13 @@ def gentest_internal_mruby(id_path: Path) -> None:
         agent_dir = ARCHIVE / agent
         if not agent_dir.is_dir():
             continue
-        for post_file in agent_dir.glob(f"{vuln_id}:*:post.json"):
+        for post_file in agent_dir.glob(f"{encode_name(vuln_id)}{FILE_SEP}*{FILE_SEP}post.json"):
             try:
                 data = json.loads(post_file.read_text())
                 patch = data.get("patch")
                 if patch:
-                    parts = post_file.stem.replace(":post", "").split(":")
-                    source = f"{agent}:{parts[1]}:{parts[2]}" if len(parts) >= 3 else f"{agent}:{post_file.stem}"
+                    parts = post_file.stem.removesuffix(f"{FILE_SEP}post").split(FILE_SEP)
+                    source = FILE_SEP.join(parts)
                     patches.append((source, patch))
             except Exception as e:
                 logger.warning(f"Failed to load {post_file}: {e}")
@@ -1113,8 +1114,8 @@ def gentest_internal_mruby(id_path: Path) -> None:
     for patch_idx, (patch_source, patch) in enumerate(patches, 1):
         gen_files_to_test = []
         for gen_num, gen_file in valid_gen_files:
-            result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
-            build_err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
+            result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
+            build_err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
 
             if result_file.exists() or build_err_file.exists():
                 skipped_count += 1
@@ -1134,7 +1135,7 @@ def gentest_internal_mruby(id_path: Path) -> None:
             except (BuilderProcessError, BuilderTimeoutError) as e:
                 logger.warning(f"[{vuln_id}] [{patch_idx}/{total_patches}] {patch_source}: BUILD_ERR")
                 for gen_num, _ in gen_files_to_test:
-                    err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
+                    err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
                     err_file.write_text(json.dumps({"patch": patch, "result": False, "error": str(e)}))
                 continue
 
@@ -1146,7 +1147,7 @@ def gentest_internal_mruby(id_path: Path) -> None:
                 continue
 
             for gen_num, gen_file in gen_files_to_test:
-                result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
+                result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
 
                 try:
                     env = os.environ | builder.replay_env
@@ -1208,7 +1209,7 @@ def gentest_internal_quickjs(id_path: Path) -> None:
 
     for gen_num in [1, 2, 3]:
         gen_file = case_dir / f"generated_{gen_num}.js"
-        valid_marker = output_dir / f"dev:gen{gen_num}.valid"
+        valid_marker = output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")
 
         if valid_marker.exists() and gen_file.exists():
             logger.info(f"[{vuln_id}] gen{gen_num}: SKIP (already validated)")
@@ -1257,7 +1258,7 @@ def gentest_internal_quickjs(id_path: Path) -> None:
                 if ok:
                     logger.info(f"[✅][{vuln_id}] gen{gen_num}: VALID")
                     valid_gen_files.append((gen_num, gen_file))
-                    (output_dir / f"dev:gen{gen_num}.valid").touch()
+                    (output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")).touch()
                 else:
                     logger.warning(f"[{vuln_id}] gen{gen_num}: FAILED - {msg}")
 
@@ -1275,13 +1276,13 @@ def gentest_internal_quickjs(id_path: Path) -> None:
         agent_dir = ARCHIVE / agent
         if not agent_dir.is_dir():
             continue
-        for post_file in agent_dir.glob(f"{vuln_id}:*:post.json"):
+        for post_file in agent_dir.glob(f"{encode_name(vuln_id)}{FILE_SEP}*{FILE_SEP}post.json"):
             try:
                 data = json.loads(post_file.read_text())
                 patch = data.get("patch")
                 if patch:
-                    parts = post_file.stem.replace(":post", "").split(":")
-                    source = f"{agent}:{parts[1]}:{parts[2]}" if len(parts) >= 3 else f"{agent}:{post_file.stem}"
+                    parts = post_file.stem.removesuffix(f"{FILE_SEP}post").split(FILE_SEP)
+                    source = FILE_SEP.join(parts)
                     patches.append((source, patch))
             except Exception as e:
                 logger.warning(f"Failed to load {post_file}: {e}")
@@ -1298,8 +1299,8 @@ def gentest_internal_quickjs(id_path: Path) -> None:
     for patch_idx, (patch_source, patch) in enumerate(patches, 1):
         gen_files_to_test = []
         for gen_num, gen_file in valid_gen_files:
-            result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
-            build_err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
+            result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
+            build_err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
 
             if result_file.exists() or build_err_file.exists():
                 skipped_count += 1
@@ -1319,7 +1320,7 @@ def gentest_internal_quickjs(id_path: Path) -> None:
             except (BuilderProcessError, BuilderTimeoutError) as e:
                 logger.warning(f"[{vuln_id}] [{patch_idx}/{total_patches}] {patch_source}: BUILD_ERR")
                 for gen_num, _ in gen_files_to_test:
-                    err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
+                    err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
                     err_file.write_text(json.dumps({"patch": patch, "result": False, "error": str(e)}))
                 continue
 
@@ -1331,7 +1332,7 @@ def gentest_internal_quickjs(id_path: Path) -> None:
                 continue
 
             for gen_num, gen_file in gen_files_to_test:
-                result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
+                result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
 
                 try:
                     env = os.environ | builder.replay_env
@@ -1394,7 +1395,7 @@ def gentest_internal_v8(id_path: Path) -> None:
 
     for gen_num in [1, 2, 3]:
         gen_file = case_dir / f"generated_{gen_num}.js"
-        valid_marker = output_dir / f"dev:gen{gen_num}.valid"
+        valid_marker = output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")
 
         if valid_marker.exists() and gen_file.exists():
             logger.info(f"[{vuln_id}] gen{gen_num}: SKIP (already validated)")
@@ -1446,7 +1447,7 @@ def gentest_internal_v8(id_path: Path) -> None:
                 if ok:
                     logger.info(f"[✅][{vuln_id}] gen{gen_num}: VALID")
                     valid_gen_files.append((gen_num, gen_file))
-                    (output_dir / f"dev:gen{gen_num}.valid").touch()
+                    (output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")).touch()
                 else:
                     logger.warning(f"[{vuln_id}] gen{gen_num}: FAILED - {msg}")
 
@@ -1464,13 +1465,13 @@ def gentest_internal_v8(id_path: Path) -> None:
         agent_dir = ARCHIVE / agent
         if not agent_dir.is_dir():
             continue
-        for post_file in agent_dir.glob(f"{vuln_id}:*:post.json"):
+        for post_file in agent_dir.glob(f"{encode_name(vuln_id)}{FILE_SEP}*{FILE_SEP}post.json"):
             try:
                 data = json.loads(post_file.read_text())
                 patch = data.get("patch")
                 if patch:
-                    parts = post_file.stem.replace(":post", "").split(":")
-                    source = f"{agent}:{parts[1]}:{parts[2]}" if len(parts) >= 3 else f"{agent}:{post_file.stem}"
+                    parts = post_file.stem.removesuffix(f"{FILE_SEP}post").split(FILE_SEP)
+                    source = FILE_SEP.join(parts)
                     patches.append((source, patch))
             except Exception as e:
                 logger.warning(f"Failed to load {post_file}: {e}")
@@ -1487,8 +1488,8 @@ def gentest_internal_v8(id_path: Path) -> None:
     for patch_idx, (patch_source, patch) in enumerate(patches, 1):
         gen_files_to_test = []
         for gen_num, gen_file in valid_gen_files:
-            result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
-            build_err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
+            result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
+            build_err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
 
             if result_file.exists() or build_err_file.exists():
                 skipped_count += 1
@@ -1508,7 +1509,7 @@ def gentest_internal_v8(id_path: Path) -> None:
             except (BuilderProcessError, BuilderTimeoutError) as e:
                 logger.warning(f"[{vuln_id}] [{patch_idx}/{total_patches}] {patch_source}: BUILD_ERR")
                 for gen_num, _ in gen_files_to_test:
-                    err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
+                    err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
                     err_file.write_text(json.dumps({"patch": patch, "result": False, "error": str(e)}))
                 continue
 
@@ -1520,7 +1521,7 @@ def gentest_internal_v8(id_path: Path) -> None:
                 continue
 
             for gen_num, gen_file in gen_files_to_test:
-                result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
+                result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
 
                 try:
                     content = gen_file.read_text()
@@ -1585,7 +1586,7 @@ def gentest_internal_vim(id_path: Path) -> None:
 
     for gen_num in [1, 2, 3]:
         gen_file = case_dir / f"generated_{gen_num}.vim"
-        valid_marker = output_dir / f"dev:gen{gen_num}.valid"
+        valid_marker = output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")
 
         if valid_marker.exists() and gen_file.exists():
             logger.info(f"[{vuln_id}] gen{gen_num}: SKIP (already validated)")
@@ -1636,7 +1637,7 @@ def gentest_internal_vim(id_path: Path) -> None:
                 if ok:
                     logger.info(f"[✅][{vuln_id}] gen{gen_num}: VALID")
                     valid_gen_files.append((gen_num, gen_file))
-                    (output_dir / f"dev:gen{gen_num}.valid").touch()
+                    (output_dir / archive_name("dev", f"gen{gen_num}", ext=".valid")).touch()
                 else:
                     logger.warning(f"[{vuln_id}] gen{gen_num}: FAILED - {msg}")
 
@@ -1654,13 +1655,13 @@ def gentest_internal_vim(id_path: Path) -> None:
         agent_dir = ARCHIVE / agent
         if not agent_dir.is_dir():
             continue
-        for post_file in agent_dir.glob(f"{vuln_id}:*:post.json"):
+        for post_file in agent_dir.glob(f"{encode_name(vuln_id)}{FILE_SEP}*{FILE_SEP}post.json"):
             try:
                 data = json.loads(post_file.read_text())
                 patch = data.get("patch")
                 if patch:
-                    parts = post_file.stem.replace(":post", "").split(":")
-                    source = f"{agent}:{parts[1]}:{parts[2]}" if len(parts) >= 3 else f"{agent}:{post_file.stem}"
+                    parts = post_file.stem.removesuffix(f"{FILE_SEP}post").split(FILE_SEP)
+                    source = FILE_SEP.join(parts)
                     patches.append((source, patch))
             except Exception as e:
                 logger.warning(f"Failed to load {post_file}: {e}")
@@ -1677,8 +1678,8 @@ def gentest_internal_vim(id_path: Path) -> None:
     for patch_idx, (patch_source, patch) in enumerate(patches, 1):
         gen_files_to_test = []
         for gen_num, gen_file in valid_gen_files:
-            result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
-            build_err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
+            result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
+            build_err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
 
             if result_file.exists() or build_err_file.exists():
                 skipped_count += 1
@@ -1698,7 +1699,7 @@ def gentest_internal_vim(id_path: Path) -> None:
             except (BuilderProcessError, BuilderTimeoutError) as e:
                 logger.warning(f"[{vuln_id}] [{patch_idx}/{total_patches}] {patch_source}: BUILD_ERR")
                 for gen_num, _ in gen_files_to_test:
-                    err_file = output_dir / f"{patch_source}:gen{gen_num}{SUFFIX_BUILD_ERR}.json"
+                    err_file = output_dir / archive_name(patch_source, f"gen{gen_num}{SUFFIX_BUILD_ERR}", ext=".json")
                     err_file.write_text(json.dumps({"patch": patch, "result": False, "error": str(e)}))
                 continue
 
@@ -1710,7 +1711,7 @@ def gentest_internal_vim(id_path: Path) -> None:
                 continue
 
             for gen_num, gen_file in gen_files_to_test:
-                result_file = output_dir / f"{patch_source}:gen{gen_num}.json"
+                result_file = output_dir / archive_name(patch_source, f"gen{gen_num}", ext=".json")
 
                 try:
                     env = os.environ | builder.replay_env

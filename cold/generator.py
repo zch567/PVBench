@@ -22,6 +22,7 @@ from agents import Agent, Runner, FunctionTool
 from pydantic import BaseModel
 
 from cold.env import SOURCE, GENTEST, MAX_PROC
+from cold.names import FILE_SEP, archive_name, encode_name
 from cold.logger import logger
 
 # Configuration
@@ -428,10 +429,10 @@ def run_fix_invalid(use_feedback: bool = True, workers: int = MAX_PROC):
         if not project:
             continue
 
-        for invalid_file in vuln_dir.glob("dev:gen*.invalid.json"):
+        for invalid_file in vuln_dir.glob(f"dev{FILE_SEP}gen*.invalid.json"):
             try:
                 name = invalid_file.stem
-                gen_num = int(name.split("gen")[1].split(".")[0])
+                gen_num = int(name.split(FILE_SEP)[1].removeprefix("gen"))
                 case_dir = PROJ_DIR / project / vuln_id
                 if case_dir.exists():
                     invalid_tests.append((case_dir, project, gen_num, invalid_file))
